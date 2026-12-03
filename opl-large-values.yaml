@@ -4,23 +4,58 @@ deployment:
   role:              # Mention if you wish to use the existing role in the namespace
   clusterrole:       # Mention if you wish to use the existing clusterrole
   serviceAccount:
+                     # Confirm whether the serviceAccount token is expected to be refreshed.
+    tokenRefresh: true  
+    automountServiceAccountToken: true
                      # Specifies whether a ServiceAccount should be created, if already exists, the value should be false. 
     create: false
                      # The name of the ServiceAccount to use, keep empty to use default ServiceAccount.
-    name:    # sample-serviceAccount-name
+    name:            # sample-serviceAccount-name
                      # Bind secrets to the ServiceAccount to satisfy cluster policies.
     secrets:
+    # - <sample secret-name>
     annotations:
                      # This is a sample  annotation. You can add any annotations here. Comment out if not needed.                    
-      eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/example-role
-      custom.annotation/key: custom-value    
+      eks.amazonaws.com/role-arn: # arn:aws:iam::123456789012:role/example-role
+      custom.annotation/key:      # custom-value    
+  
   restartPolicy:     # Defaults to Always as recommended
+  
+  # In case you need to mount additional volumes, define them here.
+  # Example demonstrates the use of Projected volume for token recycling (Security best practice). Set "automountServiceAccountToken" to "false"
+  addonVolume: 
+    enable: false
+    volumes: {}
+#    - name: crane-api-access
+#      projected:
+#        sources:
+#        - serviceAccountToken:
+#            path: token
+#            expirationSeconds: 600
+#        - configMap:
+#            name: kube-root-ca.crt
+#            items:
+#            - key: ca.crt
+#              path: ca.crt
+#        - downwardAPI:
+#            items:
+#            - path: namespace
+#              fieldRef:
+#                apiVersion: v1
+#                fieldPath: metadata.namespace
+ 
+  addonVolumeMount:
+    enable: false
+    volumeMounts: {}
+#    - name: crane-api-access
+#      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+#      readOnly: true
 
 env: 
 # if you plan to pass the AUTH_TOKEN through secret store, use secret store CSI driver or External Secrets Operator, the below will be ignored.
-  authtoken: 
-  harbour_id: 
-  ship_id: 
+  authtoken:
+  harbour_id:
+  ship_id:
 
 # If the auth token, harbour id and ship id are stored in a kubernetes secret, enable the below section and provide the secret name and keys.
   fromSecret:  
@@ -33,18 +68,30 @@ env:
 # Allows the override of the default image received from BZA for the container to run. Set the key to the original value (Example: apm-image:latest). Set the value to the new repository name with a tag. Extract the appropriate version number from 'admin/ship-stats'.
 imageOverride:
                                           # Add the details below to override the default image used by Crane and default configuration.
-  docker_registry: #gcr.io/verdant-bulwark-278                     # Example: "gcr.io/<custom-registry>"
-  craneImage: #gcr.io/verdant-bulwark-278/blazemeter/crane                            # Example: "gcr.io/<custom-registry>/blazemeter/crane"
-  tag: #3.8.4                                   # Default: "latest-master"
-  auto_update: #false                           # Default: true
+  docker_registry:                        # Example: "gcr.io/<custom-registry>"
+  craneImage:                             # Example: "gcr.io/<custom-registry>/blazemeter/crane"
+                                          # Also pins the auto-updater to this image, so Crane is never
+                                          # self-upgraded from the public registry. Set docker_registry
+                                          # too if executor images must come from your registry as well.
+  tag:                                    # Default: "latest-master"
+  auto_update: true                           # Default: true
   auto_update_running_containers:         # Controls auto update of components, default false. Also, either AUTO_UPDATE or AUTO_KUBERNETES_UPDATE must be true for this option to work, depending on the platform Crane is running on.
                                           # Example: {"blazemeter/crane:latest":"gcr.io/verdant-bulwark-278/blazemeter/crane:3.6.47"}
   pullPolicy:                             # Default: "Always"
   #executorImages:                        # {"taurus-cloud:latest": "pathToYourRepo/<image_name:version_number>", "torero:latest": "pathToYourRepo/<image_name:version_number>", "blazemeter/service-mock:latest": "pathToYourRepo/<image_name:version_number>", "blazemeter/mock-pc-service:latest": "pathToYourRepo/<image_name:version_number>", "blazemeter/sv-bridge:latest": "pathToYourRepo/<image_name:version_number>", "blazemeter/doduo:latest": "pathToYourRepo/<image_name:version_number>"}
   executorImages:
-  #  blazemeter/taurus-cloud:latest:       # "pathToYourRepo/taurus-cloud:version"
-  #  blazemeter/taurus-cloud:latest:       gcr.io/verdant-bulwark-278/blazemeter/v4:2.4.540-reduced
-  #  blazemeter/v4:latest:                 gcr.io/verdant-bulwark-278/blazemeter/v4:2.4.540-reduced
+    blazemeter:latest:                    # "pathToYourRepo/blazemeter:version"
+    taurus-cloud:latest:                  # "pathToYourRepo/taurus-cloud:version"
+    torero:latest:                        # "pathToYourRepo/torero:version"
+    secrets-image:latest:                 # "pathToYourRepo/secrets-image:version"
+    blazemeter/proxy-recorder:latest:     # "pathToYourRepo/proxy-recorder:version"
+    blazemeter/service-mock:latest:       # "pathToYourRepo/service-mock:version"
+    sv-bridge:latest:                     # "pathToYourRepo/sv-bridge:version"
+    blazemeter/mock-pc-service:latest:    # "pathToYourRepo/mock-pc-service:version"
+    blazemeter/group-gateway:latest:      # "pathToYourRepo/group-gateway:version"
+    doduo:latest:                         # "pathToYourRepo/doduo:version"
+    apm-image:latest:                     # "pathToYourRepo/apm-image:version"
+    
   # CHECK VERSION IN THE RSS FEED  
   # blazemeter/charmander/microsoftedge_128.0.2739.81:latest:    # "pathToYourRepo/charmander/microsoftedge_128.0.2739.81:version"
   # blazemeter/charmander/safari_15.0:latest:                    # "pathToYourRepo/charmander/safari_15.0:version"
@@ -96,14 +143,7 @@ non_privilege_container:
   runAsGroup: 1337
   runAsUser: 1337
 
-non_privilege_pod_executor:
-  enable: no
-  podSecurityContext:
-    seccompProfile: { "type": "RuntimeDefault" }
-    runAsNonRoot: true
-    # runAsUser:  # 1000
-    # runAsGroup: # 3000
-    # fsGroup:    # 2000
+
 # Enable the service_virtualization if this Private location is going to run service-virtualisation or formerly called: mock-services
 # Select the ingressType as nginx or istio, depending on your cluster ingress setup.
 # Follow Blazemeter guide for more information: https://help.blazemeter.com/docs/guide/private-locations-install-blazemeter-agent-for-kubernetes-for-mock-services.html
@@ -118,26 +158,26 @@ service_virtualization:
 # Labels to add to crane and child resources created by Crane, must be in JSON format.
 labelsCrane:
   enable: no
-  syntax: {"label_1": "label_1_value", "label_2": "label_2_value"}
+  syntax: # {"label_1": "label_1_value", "label_2": "label_2_value"}
 labelsExecutors:
   enable: no
-  syntax: {"label_1": "label_1_value", "label_2": "label_2_value"}
+  syntax: # {"label_1": "label_1_value", "label_2": "label_2_value"}
 
 #Set to specify the tolerations for the crane and child resources. Must be in JSON format.
 tolerationCrane: 
   enable: no
-  syntax: [{ "effect": "NoSchedule", "key": "lifecycle", "operator": "Equal", "value": "spot" }]
+  syntax: # [{ "effect": "NoSchedule", "key": "lifecycle", "operator": "Equal", "value": "spot" }]
 tolerationExecutors: 
   enable: no
-  syntax: [{ "effect": "NoSchedule", "key": "lifecycle", "operator": "Equal", "value": "spot" }]
+  syntax: # [{ "effect": "NoSchedule", "key": "lifecycle", "operator": "Equal", "value": "spot" }]
 
 #Used to configure the k8s nodeSelector field to match specific node labels for the Crane as well as child resources. Must be in JSON format.
 nodeSelectorCrane:
   enable: no
-  syntax:  {"label_1": "label_1_value", "label_2": "label_2_value"}
+  syntax: # {"label_1": "label_1_value", "label_2": "label_2_value"}
 nodeSelectorExecutor:
   enable: no
-  syntax:  {"label_1": "label_1_value", "label_2": "label_2_value"}
+  syntax: # {"label_1": "label_1_value", "label_2": "label_2_value"}
 
 
 # Used to add annotations to the Crane and it's child resources. Must be in JSON format. 
@@ -145,10 +185,10 @@ nodeSelectorExecutor:
 
 annotationsCrane:
   enable: no
-  syntax:  {"custom_annotation1": "value1", "custom_annotation2": "value2"}
+  syntax: # {"custom_annotation1": "value1", "custom_annotation2": "value2"}
 annotationsExecutor:
   enable: no
-  syntax:  {"custom_annotation1": "value1", "custom_annotation2": "value2"}
+  syntax: # {"custom_annotation1": "value1", "custom_annotation2": "value2"}
 
 
 # CPU & Memory limits & requests for resources for crane deployment.  You can also specify ephemeral storage limits for the crane.
@@ -206,7 +246,7 @@ podDisruptionBudget:
   # If both are specified, minAvailable is used.
   minAvailable: 1
   maxUnavailable: #5 
-  matchLabels: {"label_1": "label_1_value", "label_2": "label_2_value"}
+  matchLabels: # {"label_1": "label_1_value", "label_2": "label_2_value"}
 
 
 secretProviderClass:

@@ -5,8 +5,8 @@ deployment:
   clusterrole:       # Mention if you wish to use the existing clusterrole
   serviceAccount:
                      # Confirm whether the serviceAccount token is expected to be refreshed.
-    tokenRefresh: true  
-    automountServiceAccountToken: true
+    tokenRefresh: true    # This will enable crane to refresh the serviceAccount token for it's clients, ensuring they always have a valid token.
+    automountServiceAccountToken: false
                      # Specifies whether a ServiceAccount should be created, if already exists, the value should be false. 
     create: false
                      # The name of the ServiceAccount to use, keep empty to use default ServiceAccount.
@@ -20,36 +20,37 @@ deployment:
       custom.annotation/key:      # custom-value    
   
   restartPolicy:     # Defaults to Always as recommended
+                     # Other valid values are "OnFailure" and "Never"
   
   # In case you need to mount additional volumes, define them here.
   # Example demonstrates the use of Projected volume for token recycling (Security best practice). Set "automountServiceAccountToken" to "false"
   addonVolume: 
-    enable: false
-    volumes: {}
-#    - name: crane-api-access
-#      projected:
-#        sources:
-#        - serviceAccountToken:
-#            path: token
-#            expirationSeconds: 600
-#        - configMap:
-#            name: kube-root-ca.crt
-#            items:
-#            - key: ca.crt
-#              path: ca.crt
-#        - downwardAPI:
-#            items:
-#            - path: namespace
-#              fieldRef:
-#                apiVersion: v1
-#                fieldPath: metadata.namespace
+    enable: true
+    volumes: 
+    - name: crane-api-access
+      projected:
+        sources:
+        - serviceAccountToken:
+            path: token
+            expirationSeconds: 600
+        - configMap:
+            name: kube-root-ca.crt
+            items:
+            - key: ca.crt
+              path: ca.crt
+        - downwardAPI:
+            items:
+            - path: namespace
+              fieldRef:
+                apiVersion: v1
+                fieldPath: metadata.namespace
  
   addonVolumeMount:
-    enable: false
-    volumeMounts: {}
-#    - name: crane-api-access
-#      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
-#      readOnly: true
+    enable: true
+    volumeMounts: 
+    - name: crane-api-access
+      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      readOnly: true
 
 env: 
 # if you plan to pass the AUTH_TOKEN through secret store, use secret store CSI driver or External Secrets Operator, the below will be ignored.
